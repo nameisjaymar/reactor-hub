@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  CREATOR
+  ADMIN
+}
+
+enum Platform {
+  YOUTUBE
+  PATREON
+  RUMBLE
+  ODYSEE
+  TWITCH
+  OTHER
+}
+
+// NextAuth models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Application models
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  passwordHash  String?
+  role          Role      @default(USER)
+  accounts      Account[]
+  sessions      Session[]
+  creator       Creator?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Creator {
+  id              String   @id @default(cuid())
+  userId          String?  @unique
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  displayName     String
+  slug            String   @unique
+  avatar          String?
+  banner          String?
+  bio             String?  @db.Text
+  country         String?
+  language        String?
+  subscriberCount Int?
+  isVerified      Boolean  @default(false)
+  isFeatured      Boolean  @default(false)
+
+  // Platform links
+  youtubeUrl    String?
+  youtubeHandle String?
+  patreonUrl    String?
+  rumbleUrl     String?
+  odyseeUrl     String?
+  twitchUrl     String?
+  twitterUrl    String?
+  instagramUrl  String?
+  tiktokUrl     String?
+  websiteUrl    String?
+
+  // Relations
+  videos Video[]
+  tags   Tag[]   @relation("CreatorTags")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isFeatured])
+}
+
+model Video {
+  id          String  @id @default(cuid())
+  creatorId   String
+  creator     Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title       String
+  description String? @db.Text
+  thumbnailUrl String?
+
+  // Original content being reacted to
+  originalTitle  String?
+  originalArtist String?
+  originalUrl    String?
+
+  // Platform availability
+  platforms VideoPlatform[]
+
+  // Categorization
+  tags     Tag[]   @relation("VideoTags")
+  category String?
+  genre    String?
+
+  // Metadata
+  publishedAt DateTime?
+  duration    Int?
+  viewCount   Int?
+  isPublic    Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([creatorId])
+  @@index([category])
+  @@index([publishedAt(sort: Desc)])
+}
+
+model VideoPlatform {
+  id          String   @id @default(cuid())
+  videoId     String
+  video       Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  platform    Platform
+  url         String
+  isPaywalled Boolean  @default(false)
+  label       String?
+
+  @@unique([videoId, platform])
+  @@index([platform])
+}
+
+model Tag {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  category String?
+  image    String?
+  creators Creator[] @relation("CreatorTags")
+  videos   Video[]   @relation("VideoTags")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?  @db.Text
+  image       String?
+  sortOrder   Int      @default(0)
+  genres      Genre[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sortOrder])
+}
+
+model Genre {
+  id         String   @id @default(cuid())
+  name       String
+  slug       String
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([categoryId, name])
+  @@unique([categoryId, slug])
+  @@index([categoryId])
+}
